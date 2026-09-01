@@ -17,7 +17,9 @@
 
 #include <cmath>
 #include "Tunings.h"
+#if !defined(SIX_SINES_PORTABLE)
 #include "libMTSClient.h"
+#endif
 
 namespace baconpaul::six_sines
 {
@@ -27,8 +29,10 @@ float Tuning::retuningInSemitones(int key, int channel) const
     switch (mode)
     {
     case TM_MTS:
+#if !defined(SIX_SINES_PORTABLE)
         if (mtsHasMaster)
             return (float)MTS_RetuningInSemitones(mtsClient, (char)key, (char)channel);
+#endif
         break;
     case TM_SCL_KBM:
         if (sclKbm.valid)

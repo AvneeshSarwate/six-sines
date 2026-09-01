@@ -46,6 +46,14 @@ struct VoiceBase
     virtual void setupPortaTo(uint16_t newKey, float log2Seconds) = 0;
     virtual void restartPortaTo(float sourceKey, uint16_t newKey, float log2Seconds,
                                 float portaFrac) = 0;
+
+    // per-note Macro Level modulation lives in voiceValues, so every block size shares it
+    void resetPerNoteMacroModulation()
+    {
+        voiceValues.macroLevelModulation.fill(0.f);
+        for (auto &lag : voiceValues.macroLevelModulationLag)
+            lag.snapTo(0.f);
+    }
 };
 
 template <size_t BS> struct Voice final : VoiceBase

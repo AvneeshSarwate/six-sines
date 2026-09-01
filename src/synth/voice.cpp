@@ -42,7 +42,8 @@ Voice<BS>::Voice(const Patch &p, MonoValues &mv)
                                         this->sourceAtMatrix(i), mv, voiceValues);
           })),
       macroNode(scpu::make_array_lambda<MacroVoiceNode<BS>, numMacros>(
-          [&p, this, &mv](auto i) { return MacroVoiceNode<BS>(p.macroNodes[i], mv, voiceValues); }))
+          [&p, this, &mv](auto i)
+          { return MacroVoiceNode<BS>(p.macroNodes[i], mv, voiceValues, i); }))
 {
     std::fill(isKeytrack.begin(), isKeytrack.end(), true);
     std::fill(cmRatio.begin(), cmRatio.end(), 1.f);
@@ -77,6 +78,11 @@ template <size_t BS> void Voice<BS>::attack()
         mpeLagMs, monoValues.sr.sampleRate, 1.0 / blockSize);
     voiceValues.noteExpressionPanBipolarLag.setRateInMilliseconds(
         mpeLagMs, monoValues.sr.sampleRate, 1.0 / blockSize);
+
+    resetPerNoteMacroModulation();
+    for (auto &lag : voiceValues.macroLevelModulationLag)
+        lag.setRateInMilliseconds(monoValues.paramAutomationSmoothingTimeMs,
+                                  monoValues.sr.sampleRate, 1.0 / blockSize);
     voiceValues.firstBlockAfterAttack = true;
 
     for (auto &n : macroNode)
@@ -126,6 +132,8 @@ template <size_t BS> void Voice<BS>::renderBlock()
     stepLag(voiceValues.mpePressureLag, voiceValues.mpePressure);
     stepLag(voiceValues.noteExpressionTuningInSemisLag, voiceValues.noteExpressionTuningInSemis);
     stepLag(voiceValues.noteExpressionPanBipolarLag, voiceValues.noteExpressionPanBipolar);
+    for (int i = 0; i < numMacros; ++i)
+        stepLag(voiceValues.macroLevelModulationLag[i], voiceValues.macroLevelModulation[i]);
 
     // Refresh unison-derived per-voice scalars from the (smoothed) mono hoists so
     // unisonSpread / unisonPan track host automation and UI knob moves mid-note.
@@ -206,7 +214,9 @@ template <size_t BS> void Voice<BS>::renderBlock()
         }
         else
         {
-            voiceValues.macroOut[m] = *monoValues.macroPtr[m];
+            voiceValues.macroOut[m] =
+                std::clamp(*monoValues.macroPtr[m] + voiceValues.macroLevelModulationLag[m].v,
+                           -1.f, 1.f);
         }
         mn.wasPowerOn = mn.macroPowerOn;
     }
@@ -380,6 +390,7 @@ template <size_t BS> void Voice<BS>::cleanup()
     voiceValues.mpePressure = 0;
     voiceValues.noteExpressionTuningInSemis = 0;
     voiceValues.noteExpressionPanBipolar = 0;
+    resetPerNoteMacroModulation();
 
     for (auto &m : macroNode)
         m.envCleanup();

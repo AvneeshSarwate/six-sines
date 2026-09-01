@@ -22,9 +22,10 @@
 #include "sst/basic-blocks/dsp/PanLaws.h"
 
 #include "tinyxml/tinyxml.h"
+#if !defined(SIX_SINES_PORTABLE)
 #include "sst/plugininfra/paths.h"
-
 #include "libMTSClient.h"
+#endif
 
 #include <new>
 
@@ -46,7 +47,9 @@ Synth::Synth(bool mo) : isMultiOut(mo), responder(*this), monoResponder(*this)
     monoValues.rng = rngAfterDefaultPool;
     useVoicePool<defaultBlockSize>();
     voiceManager = std::make_unique<voiceManager_t>(responder, monoResponder);
+#if !defined(SIX_SINES_PORTABLE)
     monoValues.tuning.mtsClient = MTS_RegisterClient();
+#endif
 
     for (int i = 0; i < numMacros; ++i)
     {
@@ -64,6 +67,7 @@ Synth::Synth(bool mo) : isMultiOut(mo), responder(*this), monoResponder(*this)
     for (auto &h : halfRate)
         h = std::make_unique<halfRate_t>(6, true);
 
+#if !defined(SIX_SINES_PORTABLE)
     // User-defaults reader. Uses the same path/product name as the editor so both share the
     // one preferences file. Construction only reads it; nothing is written here.
     auto docPath = userDocumentsPath();
@@ -104,6 +108,7 @@ Synth::Synth(bool mo) : isMultiOut(mo), responder(*this), monoResponder(*this)
             }
         }
     }
+#endif
     audioDawState = dawStateMain.audio;
     applyAudioDawState(audioDawState);
 
@@ -135,10 +140,12 @@ Synth::Synth(bool mo) : isMultiOut(mo), responder(*this), monoResponder(*this)
 
 Synth::~Synth()
 {
+#if !defined(SIX_SINES_PORTABLE)
     if (monoValues.tuning.mtsClient)
     {
         MTS_DeregisterClient(monoValues.tuning.mtsClient);
     }
+#endif
 
     for (auto ls : lState)
         if (ls)
@@ -148,6 +155,7 @@ Synth::~Synth()
             src_delete(rs);
 }
 
+#if !defined(SIX_SINES_PORTABLE)
 fs::path Synth::userDocumentsPath()
 {
     try
@@ -170,6 +178,7 @@ fs::path Synth::userDocumentsPath()
     }
     return {};
 }
+#endif
 
 void Synth::toDawExtraState(TiXmlElement &e, const DawStateMain &s)
 {
@@ -803,7 +812,9 @@ void Synth::processInternal(std::chrono::high_resolution_clock::time_point start
             audioOutputRing.push(output[0], output[1], BS);
         }
 
-        // Finish CPU calculation
+        // Finish CPU calculation. AudioWorkletGlobalScope deliberately has no Performance API,
+        // and the headless engine has no editor consuming this value.
+#if !defined(SIX_SINES_PORTABLE)
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start);
         auto micros = duration.count();
@@ -811,12 +822,18 @@ void Synth::processInternal(std::chrono::high_resolution_clock::time_point start
         auto pct = micros * availmicrosinv;
         auto cpuFac = 0.995;
         cpuUsage = cpuUsage * cpuFac + pct * (1 - cpuFac);
+#endif
     }
 }
 
 void Synth::process(const clap_output_events_t *o)
 {
+    // AudioWorkletGlobalScope has no Performance API; the portable build never reads start
+#if !defined(SIX_SINES_PORTABLE)
     auto start = std::chrono::high_resolution_clock::now();
+#else
+    std::chrono::high_resolution_clock::time_point start{};
+#endif
     if (!SinTable::staticsInitialized)
         SinTable::initializeStatics();
 
@@ -916,8 +933,10 @@ void Synth::applyPendingEngineChanges()
 
 void Synth::refreshMtsMaster()
 {
+#if !defined(SIX_SINES_PORTABLE)
     monoValues.tuning.mtsHasMaster =
         monoValues.tuning.mtsClient && MTS_HasMaster(monoValues.tuning.mtsClient);
+#endif
 }
 
 void Synth::refreshTuning()
@@ -1503,15 +1522,28 @@ void Synth::handleParamValue(Param *p, uint32_t pid, float value)
 
     handleAudioThreadParamSideEffects(p);
 
-    AudioToMainMsg au = {AudioToMainMsg::UPDATE_PARAM, pid, value};
-    audioToMain.push(au);
+    if (!suppressMainThreadParamEcho)
+    {
+        AudioToMainMsg au = {AudioToMainMsg::UPDATE_PARAM, pid, value};
+        audioToMain.push(au);
 
-    // If no editor is open to drain audioToMain, ask the main thread to drain it into patchMain.
-    // Coalesce so at most one callback is pending per drain. Check the host first so tests (null
-    // host) never flip the flag.
-    if (clapHost && !editorActive.load(std::memory_order_relaxed) &&
-        !mainThreadDrainRequested.exchange(true))
-        clapHost->request_callback(clapHost);
+        // If no editor is open to drain audioToMain, ask the main thread to drain it into
+        // patchMain. Coalesce so at most one callback is pending per drain. Check the host first
+        // so tests (null host) never flip the flag.
+        if (clapHost && !editorActive.load(std::memory_order_relaxed) &&
+            !mainThreadDrainRequested.exchange(true))
+            clapHost->request_callback(clapHost);
+    }
+}
+
+bool Synth::handlePolyphonicParamMod(int16_t port, int16_t channel, int16_t key, int32_t noteId,
+                                     uint32_t paramId, double amount)
+{
+    if (noteId < 0 || !Patch::MacroNode::isLevelParamId(paramId))
+        return false;
+
+    voiceManager->routePolyphonicParameterModulation(port, channel, key, noteId, paramId, amount);
+    return true;
 }
 
 void Synth::handleAudioThreadParamSideEffects(Param *dest)
