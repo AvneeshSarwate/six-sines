@@ -47,9 +47,9 @@ std::unique_ptr<Synth> bringUpSynth(int unisonCount = 1)
     return synth;
 }
 
-std::vector<Voice *> activeVoices(Synth &synth)
+std::vector<VoiceBase *> activeVoices(Synth &synth)
 {
-    std::vector<Voice *> result;
+    std::vector<VoiceBase *> result;
     for (auto *voice = synth.head; voice; voice = voice->next)
         result.push_back(voice);
     return result;
