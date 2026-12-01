@@ -43,6 +43,8 @@ const groups = [
   {
     name: 'Output Stage',
     fields: [
+      [561, 'O/S Strategy'],
+      [560, 'Block'],
       [540, 'Sample Rate'],
       [541, 'Resampler'],
       [550, 'Saturation'],
@@ -70,7 +72,10 @@ function disabled(id: number) {
           ? !v[553]
           : id === 539
             ? !!v[532] && v[530] !== 1
-            : false
+            : [540, 541].includes(id)
+              ? // a 1x or 2x engine has no oversampled rate or resampler
+                Math.round(v[561] ?? 2) !== 2
+              : false
 }
 const triggerChoices = [
   { value: 0, label: 'On Start or In Release (Legato)' },
