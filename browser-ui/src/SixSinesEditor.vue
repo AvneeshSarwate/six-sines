@@ -25,6 +25,8 @@ const props = withDefaults(
     downloadOnExport?: boolean
     editorStore?: EditorStore
     localKeyboard?: boolean
+    /** Set by a host that owns undo: the buttons and shortcuts ask it (historyRequest). */
+    hostHistory?: { canUndo: boolean; canRedo: boolean; undoLabel?: string; redoLabel?: string } | null
   }>(),
   { downloadOnExport: true },
 )
@@ -32,6 +34,7 @@ const emit = defineEmits<{
   export: [bytes: Uint8Array, filename: string]
   parameters: [changes: ParameterChange[]]
   presetLoad: [bytes: Uint8Array]
+  historyRequest: [action: 'undo' | 'redo']
 }>()
 const s =
   props.editorStore ??
@@ -40,7 +43,11 @@ const s =
     preset: (bytes) => emit('presetLoad', bytes),
   })
 provide(editorKey, s)
-const { state, selection, dirty, error, notice, canUndo, canRedo } = s
+const { state, selection, dirty, error, notice } = s
+const canUndo = computed(() => (props.hostHistory ? props.hostHistory.canUndo : s.canUndo.value))
+const canRedo = computed(() => (props.hostHistory ? props.hostHistory.canRedo : s.canRedo.value))
+const undo = () => (props.hostHistory ? emit('historyRequest', 'undo') : s.undo())
+const redo = () => (props.hostHistory ? emit('historyRequest', 'redo') : s.redo())
 const library = ref(false),
   settings = ref(false),
   help = ref(false),
@@ -176,7 +183,7 @@ function keyboard(e: KeyboardEvent) {
     !['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)
   ) {
     e.preventDefault()
-    e.shiftKey ? s.redo() : s.undo()
+    e.shiftKey ? redo() : undo()
   }
 }
 onMounted(() => {
@@ -214,13 +221,15 @@ defineExpose({
         ><button
           :disabled="!canUndo"
           aria-label="Undo"
-          @click="s.undo"
+          :title="props.hostHistory?.undoLabel ? `Undo ${props.hostHistory.undoLabel}` : 'Undo'"
+          @click="undo"
         >
           ↶</button
         ><button
           :disabled="!canRedo"
           aria-label="Redo"
-          @click="s.redo"
+          :title="props.hostHistory?.redoLabel ? `Redo ${props.hostHistory.redoLabel}` : 'Redo'"
+          @click="redo"
         >
           ↷</button
         ><button

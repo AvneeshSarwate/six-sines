@@ -91,7 +91,7 @@ target_link_options(six-sines-web PRIVATE
         "-sSTACK_SIZE=1048576"
         "-sINCOMING_MODULE_JS_API=['wasmBinary']"
         "-sASSERTIONS=1"
-        "-sEXPORTED_FUNCTIONS=['_sx_event_sizeof','_sx_param_info_sizeof','_sx_get_build_id','_sx_create','_sx_destroy','_sx_load_preset_utf8','_sx_get_param_count','_sx_get_param_info','_sx_process','_malloc','_free']"
+        "-sEXPORTED_FUNCTIONS=['_sx_event_sizeof','_sx_param_info_sizeof','_sx_get_build_id','_sx_create','_sx_destroy','_sx_load_preset_utf8','_sx_get_param_count','_sx_get_active_voice_count','_sx_get_param_info','_sx_process','_malloc','_free']"
         "-sEXPORTED_RUNTIME_METHODS=['HEAPU8','HEAPF32','UTF8ToString']"
 )
 

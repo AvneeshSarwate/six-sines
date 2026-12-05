@@ -9,6 +9,17 @@ const defaultAssetBase = new URL('./', moduleUrl).href
 
 export interface ParametersChangeDetail {
   changes: ParameterChange[]
+  /** Shared by every change of one knob drag or edit; a new id per edit. One gesture = one undo step. */
+  gesture: number
+}
+export interface HistoryState {
+  canUndo: boolean
+  canRedo: boolean
+  undoLabel?: string
+  redoLabel?: string
+}
+export interface HistoryRequestDetail {
+  action: 'undo' | 'redo'
 }
 export interface PresetChangeDetail {
   preset: string
@@ -20,11 +31,12 @@ export class SixSinesEditorElement extends HTMLElement {
   static observedAttributes = ['preset-base-url']
   private app?: App
   private assetBase = shallowRef(defaultAssetBase)
+  private history = shallowRef<HistoryState | null>(null)
   private store = createEditorStore({
-    parameters: (changes) =>
+    parameters: (changes, gesture) =>
       this.dispatchEvent(
         new CustomEvent<ParametersChangeDetail>('parameters-change', {
-          detail: { changes },
+          detail: { changes, gesture },
           bubbles: true,
           composed: true,
         }),
@@ -46,6 +58,19 @@ export class SixSinesEditorElement extends HTMLElement {
     this.assetBase.value = value.endsWith('/') ? value : value + '/'
   }
 
+  /**
+   * Set when the host owns undo: the editor's undo/redo buttons and shortcuts
+   * then dispatch `history-request` and show this availability. null (the
+   * default) keeps the editor's own history.
+   */
+  get historyState(): HistoryState | null {
+    return this.history.value
+  }
+
+  set historyState(value: HistoryState | null) {
+    this.history.value = value ? { ...value } : null
+  }
+
   attributeChangedCallback(_name: string, _old: string | null, value: string | null) {
     this.presetBaseUrl = value ?? defaultAssetBase
   }
@@ -62,6 +87,15 @@ export class SixSinesEditorElement extends HTMLElement {
           editorStore: this.store,
           localKeyboard: true,
           presetBaseUrl: this.assetBase.value,
+          hostHistory: this.history.value,
+          onHistoryRequest: (action: 'undo' | 'redo') =>
+            this.dispatchEvent(
+              new CustomEvent<HistoryRequestDetail>('history-request', {
+                detail: { action },
+                bubbles: true,
+                composed: true,
+              }),
+            ),
         }),
     })
     this.app.mount(mount)

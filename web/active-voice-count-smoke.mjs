@@ -1,0 +1,12 @@
+import { readFile } from "node:fs/promises";
+const dir = process.argv[2];
+const Module = (await import(dir + "/six-sines.js")).default;
+const wasm = await Module({ wasmBinary: await readFile(dir + "/six-sines.wasm") });
+const h = wasm._sx_create(48000);
+const es = wasm._sx_event_sizeof(), ev = wasm._malloc(es * 2), L = wasm._malloc(512), R = wasm._malloc(512);
+const put = (i, type, noteId, key, value) => { const v = new DataView(wasm.HEAPU8.buffer, ev + i * es, es); v.setUint32(0, 0, true); v.setUint32(4, type, true); v.setInt32(8, noteId, true); v.setInt16(12, 0, true); v.setInt16(14, 0, true); v.setInt16(16, key, true); v.setFloat64(32, value, true); };
+const run = (n, count = 0) => { for (let i = 0; i < n; i++) wasm._sx_process(h, 128, 0, 0, L, R, ev, i === 0 ? count : 0); };
+run(4); const c0 = wasm._sx_get_active_voice_count(h);
+put(0, 1, 1, 60, 0.8); put(1, 1, 2, 64, 0.8); run(4, 2); const c1 = wasm._sx_get_active_voice_count(h);
+put(0, 2, 1, 60, 0); put(1, 2, 2, 64, 0); run(1, 2); run(4000); const c2 = wasm._sx_get_active_voice_count(h);
+console.log({ before: c0, held: c1, afterRelease: c2 });

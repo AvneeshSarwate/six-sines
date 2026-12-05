@@ -205,7 +205,8 @@ export interface ParameterChange {
 }
 export function createEditorStore(
   hooks: {
-    parameters?: (changes: ParameterChange[]) => void
+    /** `gesture` is shared by every change of one drag or edit (one host undo step). */
+    parameters?: (changes: ParameterChange[], gesture: number) => void
     preset?: (bytes: Uint8Array) => void
     metadata?: (bytes: Uint8Array) => void
   } = {},
@@ -219,9 +220,13 @@ export function createEditorStore(
     redoStack = ref<string[]>([])
   const snapshot = () => JSON.stringify(state)
   let transaction = '',
-    transactionDepth = 0
+    transactionDepth = 0,
+    gesture = 0
   function begin() {
-    if (transactionDepth++ === 0) transaction = snapshot()
+    if (transactionDepth++ === 0) {
+      transaction = snapshot()
+      gesture++
+    }
   }
   function end() {
     if (transactionDepth === 0 || --transactionDepth > 0) return
@@ -243,7 +248,7 @@ export function createEditorStore(
     state.values[id] = Math.fround(
       Math.min(max, Math.max(p.min, p.type === 1 || p.type === 2 ? Math.round(value) : value)),
     )
-    if (previous !== state.values[id]) hooks.parameters?.([{ id, value: state.values[id]! }])
+    if (previous !== state.values[id]) hooks.parameters?.([{ id, value: state.values[id]! }], gesture)
     if (alone) end()
   }
   function editMetadata(fn: () => void) {
@@ -289,7 +294,7 @@ export function createEditorStore(
     // Wavetables live in the XML rather than in values, so only a preset reload carries them.
     if (tablesChanged) hooks.preset?.(exportPreset())
     else {
-      if (changes.length) hooks.parameters?.(changes)
+      if (changes.length) hooks.parameters?.(changes, ++gesture)
       if (metadataChanged) hooks.metadata?.(exportPreset())
     }
   }

@@ -66,6 +66,8 @@ void sx_destroy(sx_handle handle);
 
 int32_t sx_load_preset_utf8(sx_handle handle, const uint8_t *bytes, uint32_t size);
 uint32_t sx_get_param_count(sx_handle handle);
+/* Voices currently sounding (held or releasing), for activity displays. */
+uint32_t sx_get_active_voice_count(sx_handle handle);
 int32_t sx_get_param_info(sx_handle handle, uint32_t index, sx_param_info *out);
 
 /* The facade accepts any frame count and preserves the engine's eight-frame event quantization. */

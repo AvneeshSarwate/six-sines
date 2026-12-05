@@ -235,6 +235,14 @@ uint32_t sx_get_param_count(sx_handle handle)
     return handle ? static_cast<EngineFacade *>(handle)->paramCount() : 0;
 }
 
+uint32_t sx_get_active_voice_count(sx_handle handle)
+{
+    if (!handle)
+        return 0;
+    const int count = static_cast<EngineFacade *>(handle)->synth().voiceCount;
+    return count > 0 ? static_cast<uint32_t>(count) : 0;
+}
+
 int32_t sx_get_param_info(sx_handle handle, uint32_t index, sx_param_info *out)
 {
     return handle && out && static_cast<EngineFacade *>(handle)->paramInfo(index, *out) ? 1 : 0;
